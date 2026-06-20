@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-color=1.0, user-scalable=no">
+    <title>007 CCTV Mobile Sync (Fixed Seconds)</title>
+    <style>
+        * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        body { background-color: #121212; color: #e0e0e0; padding: 15px; margin: 0; }
+        .wrapper { max-width: 100%; margin: 0 auto; padding-bottom: 30px; }
+        h2 { text-align: center; color: #00ffcc; font-size: 24px; margin: 15px 0 25px 0; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
+        .card { background: #1e1e1e; padding: 20px; border-radius: 12px; margin-bottom: 15px; box-shadow: 0 4px 10px rgba(0,0,0,0.3); border: 1px solid #2d2d2d; }
+        .card-title { margin: 0 0 15px 0; font-size: 16px; font-weight: 600; }
+        .step1-title { color: #ffcc00; }
+        .step2-title { color: #00ffcc; }
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 8px; font-size: 14px; color: #aaa; }
+        
+        /* ดีไซน์แยกช่องเวลาและวินาที */
+        .time-row { display: flex; gap: 10px; }
+        .time-row input[type="time"], .time-row input[type="datetime-local"] { flex: 2; }
+        .time-row .sec-box { flex: 1; min-width: 80px; }
+        
+        input, select { width: 100%; padding: 14px; border: 1px solid #333; border-radius: 8px; background: #252525; color: #fff; font-size: 16px; -webkit-appearance: none; }
+        input:focus { outline: none; border-color: #00ffcc; background: #2a2a2a; }
+        button { width: 100%; padding: 16px; background: #00ffcc; color: #000; border: none; border-radius: 8px; font-weight: bold; font-size: 18px; cursor: pointer; margin-top: 10px; box-shadow: 0 4px 12px rgba(0,255,204,0.2); }
+        
+        .result-box { margin-top: 20px; padding: 20px; background: #152522; border: 1px solid #00ffcc; border-radius: 12px; display: none; }
+        .result-title { color: #88ffa8; font-size: 14px; font-weight: 600; }
+        .result-time { color: #00ffcc; font-size: 24px; font-weight: bold; margin-top: 8px; line-height: 1.3; }
+        .offset-info { color: #ffcc00; font-size: 13px; margin-top: 10px; font-style: italic; border-top: 1px dashed #2d2d2d; padding-top: 10px; }
+    </style>
+</head>
+<body>
+
+<div class="wrapper">
+    <h2>🕵️‍♂️ CCTV Sync Mobile</h2>
+    
+    <div class="card">
+        <div class="card-title step1-title">⏱️ ขั้นตอนที่ 1: ตรวจสอบความต่างของกล้อง</div>
+        
+        <div class="form-group">
+            <label>เวลากล้อง ณ ปัจจุบัน (ดูที่จอ DVR):</label>
+            <div class="time-row">
+                <input type="time" id="cctvCurrent">
+                <div class="sec-box">
+                    <input type="number" id="cctvCurrentSec" placeholder="วิ" min="0" max="59" value="0">
+                </div>
+            </div>
+        </div>
+        
+        <div class="form-group">
+            <label>เวลาจริง ณ ปัจจุบัน (ดูที่มือถือบอส):</label>
+            <div class="time-row">
+                <input type="time" id="realCurrent">
+                <div class="sec-box">
+                    <input type="number" id="realCurrentSec" placeholder="วิ" min="0" max="59" value="0">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-title step2-title">🎬 ขั้นตอนที่ 2: ระบุเวลาที่เกิดเหตุ</div>
+        <div class="form-group">
+            <label>เวลากล้องตอนเกิดเหตุ (ในไฟล์คลิป):</label>
+            <div class="time-row">
+                <input type="datetime-local" id="cctvIncident">
+                <div class="sec-box">
+                    <input type="number" id="cctvIncidentSec" placeholder="วิ" min="0" max="59" value="0">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <button onclick="calculateMobileTime()">⚡ คำนวณเวลาจริงทันที</button>
+
+    <div class="result-box" id="resultBox">
+        <div class="result-title">🎯 เวลาเกิดเหตุจริงในโลกภายนอก:</div>
+        <div class="result-time" id="realTimeResult">--:--:--</div>
+        <div class="offset-info" id="offsetResult"></div>
+    </div>
+</div>
+
+<script>
+function calculateMobileTime() {
+    const cctvCurrentVal = document.getElementById('cctvCurrent').value;
+    const realCurrentVal = document.getElementById('realCurrent').value;
+    const cctvIncidentVal = document.getElementById('cctvIncident').value;
+
+    if(!cctvCurrentVal || !realCurrentVal || !cctvIncidentVal) { 
+        alert('บอสครับ รบกวนกรอกเวลาให้ครบทุกช่องก่อนครับ!'); 
+        return; 
+    }
+
+    // ฟังก์ชันคำนวณวินาทีแบบบวกเศษวินาทีที่แยกออกมา
+    const timeToSeconds = (timeStr, extraSec) => {
+        const [h, m] = timeStr.split(':').map(Number);
+        return (h * 3600) + (m * 60) + parseInt(extraSec || 0);
+    };
+
+    const cctvCurrentSecTotal = timeToSeconds(cctvCurrentVal, document.getElementById('cctvCurrentSec').value);
+    const realCurrentSecTotal = timeToSeconds(realCurrentVal, document.getElementById('realCurrentSec').value);
+    
+    // ค่าความต่าง (มิลลิวินาที)
+    const offsetMs = (realCurrentSecTotal - cctvCurrentSecTotal) * 1000;
+
+    // คำนวณเวลาเหตุการณ์จริง
+    let incidentDate = new Date(cctvIncidentVal);
+    // เซ็ตวินาทีพ่วงท้ายให้เวลาในคลิปด้วย
+    const incSec = parseInt(document.getElementById('cctvIncidentSec').value) || 0;
+    incidentDate.setSeconds(incSec);
+    
+    // คำนวณขยับเวลาตาม Offset
+    incidentDate.setTime(incidentDate.getTime() + offsetMs);
+
+    // แสดงผล
+    const options = { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false };
+    document.getElementById('realTimeResult').innerText = incidentDate.toLocaleDateString('th-TH', options);
+    
+    // สรุปข้อมูลพยานหลักฐาน
+    const diffSecTotal = Math.abs(realCurrentSecTotal - cctvCurrentSecTotal);
+    const diffMin = Math.floor(diffSecTotal / 60);
+    const diffSec = diffSecTotal % 60;
+    const statusText = offsetMs >= 0 ? "เดินช้ากว่าเวลาจริง" : "เดินเร็วกว่าเวลาจริง";
+    
+    document.getElementById('offsetResult').innerText = `* ผลตรวจพิสูจน์: กล้องระบบ DVR ${statusText} อยู่ทั้งหมด ${diffMin} นาที ${diffSec} วินาที`;
+
+    const rBox = document.getElementById('resultBox');
+    rBox.style.display = 'block';
+    rBox.scrollIntoView({ behavior: 'smooth' });
+}
+</script>
+
+</body>
+</html>
